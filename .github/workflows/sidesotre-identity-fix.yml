@@ -1,0 +1,143 @@
+name: Rebuild SideStore with GrandSlam identity headers (-20970 fix)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'SideStorePatches/apply_sidestore_patches.sh'
+      - 'SideStorePatches/sidesign-752d1ef6-grandslam-identity-headers.patch'
+      - '.github/workflows/sidesotre-identity-fix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sidesotre-identity-fix
+  cancel-in-progress: true
+
+jobs:
+  build-sidesotre-identity-fix:
+    name: Build SideStore 0.7.0 + identity headers and repack 3.8.18.7 Ultimate
+    runs-on: xcode-27
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@v1.6.0
+        with:
+          xcode-version: '27.2'
+
+      - name: Install build tools (ldid & dylibify)
+        run: |
+          brew install ldid || true
+          curl -fsSL -o dylibify https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          chmod +x dylibify
+
+      - name: Restore SideStore SPM cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: sidestore-spm-6c257acf-v1
+          restore-keys: |
+            sidestore-spm-
+
+      - name: Clone & Patch SideStore 0.7.0 (6c257acf) + SideSign (752d1ef6)
+        run: |
+          chmod +x SideStorePatches/apply_sidestore_patches.sh
+          bash SideStorePatches/apply_sidestore_patches.sh SideStore-patched
+          sed -E -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 0.7.0-ultimate+6c257acf/' SideStore-patched/Build.xcconfig
+          grep -n "X-Apple-I-Client-Bundle-Id" SideStore-patched/Dependencies/SideSign/Sources/DeveloperPortal/Authentication.swift
+
+      - name: Pre-populate SideStore SPM Binary Artifacts
+        run: |
+          ARTIFACTS_DIR="$HOME/Library/Caches/org.swift.swiftpm/artifacts"
+          mkdir -p "$ARTIFACTS_DIR"
+          OPENSSL_FILE="$ARTIFACTS_DIR/https___github_com_krzyzanowskim_OpenSSL_releases_download_3_6_2000_OpenSSL_xcframework_zip"
+          if [ ! -f "$OPENSSL_FILE" ]; then
+            curl -fsSL "https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.2000/OpenSSL.xcframework.zip" -o "$OPENSSL_FILE"
+          fi
+          UNICORN_FILE="$ARTIFACTS_DIR/https___github_com_mahee96_unicorn_releases_download_2_1_4_multiarch_Unicorn_xcframework_zip"
+          if [ ! -f "$UNICORN_FILE" ]; then
+            curl -fsSL "https://github.com/mahee96/unicorn/releases/download/2.1.4-multiarch/Unicorn.xcframework.zip" -o "$UNICORN_FILE"
+          fi
+
+      - name: Build Patched SideStore.ipa
+        working-directory: SideStore-patched
+        run: |
+          set -o pipefail
+          rm -rf AltStore/Resources/Icons.xcassets/Modern/*
+          NSUnbufferedIO=YES make -B build 2>&1 | tee ../sidestore-build.log | tail -n 120
+          make fakesign
+          chmod +x ../SideStorePatches/compile_localized_storyboards.sh
+          bash ../SideStorePatches/compile_localized_storyboards.sh \
+            "$PWD" \
+            "$PWD/SideStore.xcarchive/Products/Applications/SideStore.app"
+          make ipa
+          mkdir -p ../dist
+          cp SideStore.ipa ../dist/SideStore-6c257acf-patched.ipa
+
+      - name: Repack 3.8.18.7 Ultimate with rebuilt SideStore
+        run: |
+          set -euo pipefail
+          mkdir -p dist/ss_unpack
+          unzip -q -o dist/SideStore-6c257acf-patched.ipa -d dist/ss_unpack
+          BIN="dist/ss_unpack/Payload/SideStore.app/SideStore"
+          ./dylibify "$BIN" dist/ss_unpack/SideStore.dylib
+          mv dist/ss_unpack/SideStore.dylib "$BIN"
+          ldid -S"" "$BIN"
+          strings "$BIN" | grep -q "X-Xcode-Version"
+          curl -fsSL --retry 4 --retry-all-errors \
+            "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18.7-Ultimate.ipa" \
+            -o dist/base-38187.ipa
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          base = Path("dist/base-38187.ipa")
+          binary = Path("dist/ss_unpack/Payload/SideStore.app/SideStore").read_bytes()
+          target = "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore"
+          out = Path("dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa")
+          replaced = 0
+          with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zout:
+              for item in zin.infolist():
+                  data = zin.read(item.filename)
+                  if item.filename == target:
+                      data = binary
+                      replaced += 1
+                  zout.writestr(item, data)
+          assert replaced == 1, replaced
+          print(out, out.stat().st_size)
+          PY
+
+      - name: Verify repacked IPA
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa")
+          binname = "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore"
+          data = z.read(binname)
+          for key in (b"X-Apple-Client-App-Name", b"X-Apple-I-Client-Bundle-Id", b"X-Xcode-Version", b"X-Apple-App-Info", b"X-Apple-I-SRL-NO"):
+              assert key in data, key
+          assert "Payload/LiveContainer.app/Info.plist" in z.namelist()
+          print("verified", len(data), "bytes")
+          PY
+          shasum -a 256 dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix
+          path: dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa
+          if-no-files-found: error
+
+      - name: Publish prerelease for download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v3.8.18.7-ultimate-sidesignfix"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "LiveContainer 3.8.18.7 Ultimate - SideStore -20970 identity-header fix" \
+            --notes "Rebuilt SideStore 0.7.0 (6c257acf) with complete GrandSlam identity headers; repacked over the published 3.8.18.7 Ultimate host. Test sign-in and refresh on device before promoting."
