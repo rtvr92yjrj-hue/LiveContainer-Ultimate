@@ -48,6 +48,10 @@ jobs:
             -o ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
           chmod +x ldid
           file ldid
+          # SideStore's Makefile calls bare `ldid` from its own working directory.
+          echo "$GITHUB_WORKSPACE" >> "$GITHUB_PATH"
+          cp ldid /usr/local/bin/ldid || true
+          ldid 2>&1 | head -n 2 || true
 
       - name: Restore SideStore SPM cache
         uses: actions/cache@v4
