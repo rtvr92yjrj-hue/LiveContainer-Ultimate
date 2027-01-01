@@ -81,7 +81,15 @@ jobs:
             curl -fsSL "https://github.com/mahee96/unicorn/releases/download/2.1.4-multiarch/Unicorn.xcframework.zip" -o "$UNICORN_FILE"
           fi
 
+      - name: Restore patched SideStore IPA cache
+        id: sscache
+        uses: actions/cache/restore@v4
+        with:
+          path: dist/SideStore-6c257acf-patched.ipa
+          key: sidestore-patched-ipa-6c257acf-3b664eca-v1
+
       - name: Build Patched SideStore.ipa
+        if: steps.sscache.outputs.cache-hit != 'true'
         working-directory: SideStore-patched
         run: |
           set -o pipefail
@@ -96,21 +104,36 @@ jobs:
           mkdir -p ../dist
           cp SideStore.ipa ../dist/SideStore-6c257acf-patched.ipa
 
+      - name: Save patched SideStore IPA cache
+        if: steps.sscache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: dist/SideStore-6c257acf-patched.ipa
+          key: sidestore-patched-ipa-6c257acf-3b664eca-v1
+
       - name: Repack 3.8.18.7 Ultimate with rebuilt SideStore
         run: |
           set -euo pipefail
+          DIAG=/tmp/repack_diag.txt
+          : > "$DIAG"
+          step() { echo "RUN: $*" >> "$DIAG"; if "$@"; then echo "OK: $*" >> "$DIAG"; else echo "FAIL: $*" >> "$DIAG"; exit 1; fi; }
+          echo "tools:" >> "$DIAG"; file dylibify ldid >> "$DIAG"
           mkdir -p dist/ss_unpack
-          unzip -q -o dist/SideStore-6c257acf-patched.ipa -d dist/ss_unpack
+          ls -l dist/SideStore-6c257acf-patched.ipa >> "$DIAG"
+          step unzip -q -o dist/SideStore-6c257acf-patched.ipa -d dist/ss_unpack
           BIN="dist/ss_unpack/Payload/SideStore.app/SideStore"
-          ./dylibify "$BIN" dist/ss_unpack/SideStore.dylib
-          mv dist/ss_unpack/SideStore.dylib "$BIN"
-          ./ldid -S"" "$BIN"
-          strings "$BIN" | grep -q "X-Xcode-Version"
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+          ls -l "$BIN" >> "$DIAG"
+          step ./dylibify "$BIN" dist/ss_unpack/SideStore.dylib
+          step mv dist/ss_unpack/SideStore.dylib "$BIN"
+          step ./ldid -S"" "$BIN"
+          strings "$BIN" > /tmp/bin_strings.txt
+          if ! grep -q "X-Xcode-Version" /tmp/bin_strings.txt; then echo "FAIL: missing X-Xcode-Version string" >> "$DIAG"; exit 1; fi
+          echo "OK: identity header string present" >> "$DIAG"
+          step curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
             "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18-Ultimate.ipa" \
             -o dist/base-38187.ipa
-          test -s dist/base-38187.ipa
-          ls -l dist/base-38187.ipa
+          step test -s dist/base-38187.ipa
+          ls -l dist/base-38187.ipa >> "$DIAG"
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
@@ -129,6 +152,33 @@ jobs:
           assert replaced == 1, replaced
           print(out, out.stat().st_size)
           PY
+          test -s "dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa"
+          echo "OK: repack complete" >> "$DIAG"
+
+      - name: Publish repack diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "run=$GITHUB_RUN_ID sha=$GITHUB_SHA"
+            echo "--- diag ---"
+            cat /tmp/repack_diag.txt 2>/dev/null || echo "(no diag file)"
+            echo "--- dist ---"
+            ls -lR dist 2>/dev/null | head -n 40
+            echo "--- tools ---"
+            file dylibify ldid 2>/dev/null
+          } > /tmp/ci_diag.txt
+          B64=$(base64 < /tmp/ci_diag.txt | tr -d '\n')
+          SHA=$(gh api "/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt" --jq .sha 2>/dev/null || true)
+          if [ -n "$SHA" ]; then
+            gh api -X PUT "/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt" \
+              -f message="CI diagnostics $GITHUB_RUN_ID" -f content="$B64" -f sha="$SHA" -f branch=main > /dev/null
+          else
+            gh api -X PUT "/repos/$GITHUB_REPOSITORY/contents/ci-diag.txt" \
+              -f message="CI diagnostics $GITHUB_RUN_ID" -f content="$B64" -f branch=main > /dev/null
+          fi
+          cat /tmp/ci_diag.txt
 
       - name: Verify repacked IPA
         run: |
