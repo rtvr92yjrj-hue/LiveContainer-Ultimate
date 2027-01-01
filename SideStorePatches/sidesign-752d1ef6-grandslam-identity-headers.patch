@@ -3,12 +3,13 @@ index 0b8e0f2..07c45f7 100644
 --- a/Sources/DeveloperPortal/Authentication.swift
 +++ b/Sources/DeveloperPortal/Authentication.swift
 @@ -322,7 +322,13 @@ public extension DeveloperPortal {
-             "X-MMe-Client-Info": anisetteData.clientInfo,
+-            "X-MMe-Client-Info": anisetteData.clientInfo,
++            "X-MMe-Client-Info": "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>",
              "Accept": "*/*",
              "User-Agent": h.grandSlam.userAgent,
 -            "Connection": "close"
 +            "Connection": "close",
-+            // GrandSlam app identity headers required by Apple since 2026-12-26 (works around -20970).
++            // GrandSlam app identity headers required by Apple since 2026-12-26 (works around -20970 / 503).
 +            "X-Apple-Client-App-Name": "isideload",
 +            "X-Apple-I-Client-Bundle-Id": "me.nabdev.isideload",
 +            "X-Xcode-Version": "27.0 (27A5218g)",
@@ -16,4 +17,4 @@ index 0b8e0f2..07c45f7 100644
 +            "X-Apple-I-SRL-NO": "C02000010000"
          ]
          headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
- 
+
