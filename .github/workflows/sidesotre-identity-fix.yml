@@ -88,9 +88,11 @@ jobs:
           mv dist/ss_unpack/SideStore.dylib "$BIN"
           ldid -S"" "$BIN"
           strings "$BIN" | grep -q "X-Xcode-Version"
-          curl -fsSL --retry 4 --retry-all-errors \
-            "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18.7-Ultimate.ipa" \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+            "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18-Ultimate.ipa" \
             -o dist/base-38187.ipa
+          test -s dist/base-38187.ipa
+          ls -l dist/base-38187.ipa
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
