@@ -24,10 +24,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Xcode 27.2
+      - name: Setup Xcode (latest stable)
+        continue-on-error: true
         uses: maxim-lobanov/setup-xcode@v1.6.0
         with:
-          xcode-version: '27.2'
+          xcode-version: 'latest-stable'
+
+      - name: Show Xcode version
+        run: xcodebuild -version
 
       - name: Install build tools (ldid & dylibify)
         run: |
