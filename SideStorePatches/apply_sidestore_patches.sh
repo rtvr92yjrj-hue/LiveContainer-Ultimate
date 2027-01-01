@@ -33,6 +33,10 @@ echo "==> Applying SideSign memory entitlement retention patch"
 git -C "$TARGET_DIR/Dependencies/SideSign" apply --check "$SCRIPT_DIR/sidesign-752d1ef6-keep-memory-entitlements.patch"
 git -C "$TARGET_DIR/Dependencies/SideSign" apply "$SCRIPT_DIR/sidesign-752d1ef6-keep-memory-entitlements.patch"
 
+echo "==> Applying SideSign GrandSlam identity headers patch (-20970 workaround)"
+git -C "$TARGET_DIR/Dependencies/SideSign" apply --check "$SCRIPT_DIR/sidesign-752d1ef6-grandslam-identity-headers.patch"
+git -C "$TARGET_DIR/Dependencies/SideSign" apply "$SCRIPT_DIR/sidesign-752d1ef6-grandslam-identity-headers.patch"
+
 ACTUAL_MINIMUXER="$(git -C "$TARGET_DIR/Dependencies/minimuxer" rev-parse HEAD)"
 echo "==> minimuxer HEAD: $ACTUAL_MINIMUXER"
 if [ "$ACTUAL_MINIMUXER" != "$EXPECTED_MINIMUXER_COMMIT" ]; then
