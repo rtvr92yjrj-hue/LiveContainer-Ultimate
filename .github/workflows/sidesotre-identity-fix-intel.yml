@@ -33,11 +33,21 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Install build tools (ldid & dylibify)
+      - name: Install build tools (ldid & dylibify, x86_64)
         run: |
-          brew install ldid || true
-          curl -fsSL -o dylibify https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+          set -euo pipefail
+          # Released dylibify is arm64-only; build the x86_64 host tool from source.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+            -o dylibify_main.m https://raw.githubusercontent.com/LiveContainer/dylibify/master/main.m
+          clang dylibify_main.m -framework Foundation -fobjc-arc -o dylibify
           chmod +x dylibify
+          file dylibify
+          ./dylibify >/dev/null 2>&1 || true
+          # Homebrew no longer bottles Intel; use the prebuilt x86_64 ldid instead.
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+            -o ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x ldid
+          file ldid
 
       - name: Restore SideStore SPM cache
         uses: actions/cache@v4
@@ -90,7 +100,7 @@ jobs:
           BIN="dist/ss_unpack/Payload/SideStore.app/SideStore"
           ./dylibify "$BIN" dist/ss_unpack/SideStore.dylib
           mv dist/ss_unpack/SideStore.dylib "$BIN"
-          ldid -S"" "$BIN"
+          ./ldid -S"" "$BIN"
           strings "$BIN" | grep -q "X-Xcode-Version"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
             "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18-Ultimate.ipa" \
