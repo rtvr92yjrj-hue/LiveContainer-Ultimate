@@ -1,0 +1,60 @@
+run=53141018061 sha=bea54d0e0232989bd6931351bb9ff3db93b340e8
+--- diag ---
+tools:
+dylibify: Mach-O 64-bit executable x86_64
+ldid:     Mach-O 64-bit executable x86_64
+-rw-r--r--  1 runner  staff  22917488 Jan  1 13:08 dist/SideStore-6c257acf-patched.ipa
+RUN: unzip -q -o dist/SideStore-6c257acf-patched.ipa -d dist/ss_unpack
+OK: unzip -q -o dist/SideStore-6c257acf-patched.ipa -d dist/ss_unpack
+-rwxr-xr-x  1 runner  staff  20249536 Jan  1 13:08 dist/ss_unpack/Payload/SideStore.app/SideStore
+RUN: ./dylibify dist/ss_unpack/Payload/SideStore.app/SideStore dist/ss_unpack/SideStore.dylib
+OK: ./dylibify dist/ss_unpack/Payload/SideStore.app/SideStore dist/ss_unpack/SideStore.dylib
+RUN: mv dist/ss_unpack/SideStore.dylib dist/ss_unpack/Payload/SideStore.app/SideStore
+OK: mv dist/ss_unpack/SideStore.dylib dist/ss_unpack/Payload/SideStore.app/SideStore
+RUN: ./ldid -S dist/ss_unpack/Payload/SideStore.app/SideStore
+OK: ./ldid -S dist/ss_unpack/Payload/SideStore.app/SideStore
+FAIL: missing X-Xcode-Version string
+--- dist ---
+total 44768
+-rw-r--r--  1 runner  staff  22917488 Jan  1 13:08 SideStore-6c257acf-patched.ipa
+drwxr-xr-x  3 runner  staff        96 Jan  1 13:08 ss_unpack
+
+dist/ss_unpack:
+total 0
+drwxr-xr-x  3 runner  staff  96 Jan  1 13:08 Payload
+
+dist/ss_unpack/Payload:
+total 0
+drwxr-xr-x  64 runner  staff  2048 Jan  1 13:08 SideStore.app
+
+dist/ss_unpack/Payload/SideStore.app:
+total 49968
+-rw-r--r--   1 runner  staff       475 Jan  1 13:08 AltIcons.plist
+drwxr-xr-x  22 runner  staff       704 Jan  1 13:08 AltStore.momd
+-rw-r--r--   1 runner  staff     33450 Jan  1 13:08 AltStore10ToAltStore11.cdm
+-rw-r--r--   1 runner  staff     44277 Jan  1 13:08 AltStore11ToAltStore17_1.cdm
+-rw-r--r--   1 runner  staff     44196 Jan  1 13:08 AltStore11ToAltStore17.cdm
+-rw-r--r--   1 runner  staff     57162 Jan  1 13:08 AltStore17ToAltStore17_1.cdm
+-rw-r--r--   1 runner  staff     23760 Jan  1 13:08 AltStore2ToAltStore3.cdm
+-rw-r--r--   1 runner  staff     27227 Jan  1 13:08 AltStore3ToAltStore4.cdm
+-rw-r--r--   1 runner  staff     29613 Jan  1 13:08 AltStore4ToAltStore5.cdm
+-rw-r--r--   1 runner  staff     29669 Jan  1 13:08 AltStore5ToAltStore6.cdm
+-rw-r--r--   1 runner  staff     29909 Jan  1 13:08 AltStore6ToAltStore7.cdm
+-rw-r--r--   1 runner  staff     30172 Jan  1 13:08 AltStore8ToAltStore9.cdm
+-rw-r--r--   1 runner  staff     30751 Jan  1 13:08 AltStore9ToAltStore10.cdm
+-rw-r--r--   1 runner  staff     18421 Jan  1 13:08 AltStoreToAltStore2.cdm
+-rw-r--r--   1 runner  staff      8738 Jan  1 13:08 AppBannerView.nib
+-rw-r--r--   1 runner  staff     33875 Jan  1 13:08 AppIcon60x60@2x.png
+-rw-r--r--   1 runner  staff     48717 Jan  1 13:08 AppIcon76x76@2x~ipad.png
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 ar.lproj
+-rw-r--r--   1 runner  staff   2438808 Jan  1 13:08 Assets.car
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 de.lproj
+drwxr-xr-x  10 runner  staff       320 Jan  1 13:08 en.lproj
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 es.lproj
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 fr.lproj
+drwxr-xr-x   3 runner  staff        96 Jan  1 13:08 Frameworks
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 hi.lproj
+drwxr-xr-x  11 runner  staff       352 Jan  1 13:08 id.lproj
+--- tools ---
+dylibify: Mach-O 64-bit executable x86_64
+ldid:     Mach-O 64-bit executable x86_64
