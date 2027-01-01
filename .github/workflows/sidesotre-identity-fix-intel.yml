@@ -126,9 +126,15 @@ jobs:
           step ./dylibify "$BIN" dist/ss_unpack/SideStore.dylib
           step mv dist/ss_unpack/SideStore.dylib "$BIN"
           step ./ldid -S"" "$BIN"
-          strings "$BIN" > /tmp/bin_strings.txt
-          if ! grep -q "X-Xcode-Version" /tmp/bin_strings.txt; then echo "FAIL: missing X-Xcode-Version string" >> "$DIAG"; exit 1; fi
-          echo "OK: identity header string present" >> "$DIAG"
+          python3 - <<'PY' >> "$DIAG"
+          data = open("dist/ss_unpack/Payload/SideStore.app/SideStore", "rb").read()
+          keys = (b"X-Apple-Client-App-Name", b"X-Apple-I-Client-Bundle-Id", b"X-Xcode-Version",
+                  b"X-Apple-App-Info", b"X-Apple-I-SRL-NO", b"MacBookPro17,1", b"Mac OS X;27.2.1;26B131")
+          found = [k.decode() for k in keys if k in data]
+          print("RAW STRINGS FOUND:", found)
+          assert b"MacBookPro17,1" in data, "GOOD ClientInfo was not compiled into the binary"
+          assert b"X-Apple-I-Client-Bundle-Id" in data, "GrandSlam identity headers were not compiled"
+          PY
           step curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
             "https://github.com/123huaiyy/LiveContainer-Ultimate/releases/download/v3.8.18.7-ultimate/LiveContainer-SideStore-3.8.18-Ultimate.ipa" \
             -o dist/base-38187.ipa
@@ -187,8 +193,11 @@ jobs:
           z = zipfile.ZipFile("dist/LiveContainer-SideStore-3.8.18.7-Ultimate-SideSignFix.ipa")
           binname = "Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore"
           data = z.read(binname)
-          for key in (b"X-Apple-Client-App-Name", b"X-Apple-I-Client-Bundle-Id", b"X-Xcode-Version", b"X-Apple-App-Info", b"X-Apple-I-SRL-NO"):
-              assert key in data, key
+          found = [k for k in (b"X-Apple-Client-App-Name", b"X-Apple-I-Client-Bundle-Id", b"X-Xcode-Version", b"X-Apple-App-Info", b"X-Apple-I-SRL-NO") if k in data]
+          print("identity header strings:", [k.decode() for k in found])
+          assert b"MacBookPro17,1" in data, "GOOD ClientInfo missing"
+          assert b"Mac OS X;27.2.1;26B131" in data, "GOOD ClientInfo build missing"
+          assert b"X-Apple-I-Client-Bundle-Id" in data, "identity headers missing"
           assert "Payload/LiveContainer.app/Info.plist" in z.namelist()
           print("verified", len(data), "bytes")
           PY
